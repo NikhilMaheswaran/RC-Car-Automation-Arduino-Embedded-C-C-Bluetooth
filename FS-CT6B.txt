@@ -1,0 +1,113 @@
+#include <Servo.h>
+
+// --- Receiver Input Pins ---
+const int PIN_CH1_STEER   = 2;  // Steering stick
+const int PIN_CH3_THROTTLE = 3;  // Throttle stick
+const int PIN_CH5_LIGHTS   = 4;  // Lights toggle
+const int PIN_CH6_HORN     = 11; // Horn toggle
+
+// --- Output Pins ---
+const int PIN_IN1          = 5;  // L298N IN1 (PWM)
+const int PIN_IN2          = 6;  // L298N IN2 (PWM)
+const int PIN_HEADLIGHTS   = 7;  // Front LEDs
+const int PIN_TAILLIGHTS   = 8;  // Rear LEDs
+const int PIN_BUZZER       = 9;  // Horn
+const int PIN_SERVO        = 10; // Steering Servo
+
+Servo steeringServo;
+
+// Deadband to ignore slight stick drift around center
+const int CENTER_MIN = 1450;
+const int CENTER_MAX = 1550;
+
+void setup() {
+  // Configure input pins
+  pinMode(PIN_CH1_STEER, INPUT);
+  pinMode(PIN_CH3_THROTTLE, INPUT);
+  pinMode(PIN_CH5_LIGHTS, INPUT);
+  pinMode(PIN_CH6_HORN, INPUT);
+
+  // Configure output pins
+  pinMode(PIN_IN1, OUTPUT);
+  pinMode(PIN_IN2, OUTPUT);
+  pinMode(PIN_HEADLIGHTS, OUTPUT);
+  pinMode(PIN_TAILLIGHTS, OUTPUT);
+  pinMode(PIN_BUZZER, OUTPUT);
+
+  // Attach and center steering servo
+  steeringServo.attach(PIN_SERVO);
+  steeringServo.write(90);
+
+  // Ensure motor starts stopped
+  stopMotor();
+}
+
+void loop() {
+  // Read RC PWM pulses (default pulse width ~1000us to 2000us)
+  unsigned long steerPulse    = pulseIn(PIN_CH1_STEER, HIGH, 25000);
+  unsigned long throttlePulse = pulseIn(PIN_CH3_THROTTLE, HIGH, 25000);
+  unsigned long lightsPulse   = pulseIn(PIN_CH5_LIGHTS, HIGH, 25000);
+  unsigned long hornPulse     = pulseIn(PIN_CH6_HORN, HIGH, 25000);
+
+// --- 1. STEERING CONTROL (INCREASED TURNING RADIUS) ---
+  if (steerPulse >= 900 && steerPulse <= 2100) {
+    // Widened range: 1000us -> 160° (full left/right) and 2000us -> 20° (opposite lock)
+    int steerAngle = map(steerPulse, 1000, 2000, 160, 20);
+    steerAngle = constrain(steerAngle, 20, 160);
+    steeringServo.write(steerAngle);
+  }
+
+  // --- 2. THROTTLE & VARIABLE SPEED CONTROL ---
+  if (throttlePulse >= 900 && throttlePulse <= 2100) {
+    if (throttlePulse > CENTER_MAX) {
+      // Forward direction: PWM scaled from 0 to 255
+      int forwardSpeed = map(throttlePulse, CENTER_MAX, 2000, 0, 255);
+      forwardSpeed = constrain(forwardSpeed, 0, 255);
+      analogWrite(PIN_IN1, forwardSpeed);
+      analogWrite(PIN_IN2, 0);
+    } 
+    else if (throttlePulse < CENTER_MIN) {
+      // Reverse direction: PWM scaled from 0 to 255
+      int reverseSpeed = map(throttlePulse, CENTER_MIN, 1000, 0, 255);
+      reverseSpeed = constrain(reverseSpeed, 0, 255);
+      analogWrite(PIN_IN1, 0);
+      analogWrite(PIN_IN2, reverseSpeed);
+    } 
+    else {
+      // Neutral deadband
+      stopMotor();
+    }
+  } else {
+    // Failsafe: stop motor if receiver signal is lost/unplugged
+    stopMotor();
+  }
+
+  // --- 3. HEADLIGHTS & TAILLIGHTS CONTROL ---
+  if (lightsPulse > 1500) {
+    digitalWrite(PIN_HEADLIGHTS, HIGH);
+    digitalWrite(PIN_TAILLIGHTS, HIGH);
+  } else {
+    digitalWrite(PIN_HEADLIGHTS, LOW);
+    digitalWrite(PIN_TAILLIGHTS, LOW);
+  }
+
+  // --- 4. HORN CONTROL ---
+  if (hornPulse > 1500) {
+    digitalWrite(PIN_BUZZER, HIGH);
+  } else {
+    digitalWrite(PIN_BUZZER, LOW);
+  }
+}
+
+void stopMotor() {
+  analogWrite(PIN_IN1, 0);
+  analogWrite(PIN_IN2, 0);
+}
+
+
+Fs transmitter rc car code
+
+
+
+
+FS-R6B Receiver to Arduino Uno:Connect VCC (Center pin) of any channel on FS-R6B to Arduino 5V.Connect GND (Bottom pin) of any channel on FS-R6B to Arduino GND.CH1 Signal (Top pin) $\rightarrow$ Arduino Pin 2 (Steering input)CH3 Signal (Top pin) $\rightarrow$ Arduino Pin 3 (Throttle input)CH5 Signal (Top pin) $\rightarrow$ Arduino Pin 4 (Lights input)CH6 Signal (Top pin) $\rightarrow$ Arduino Pin 11 (Horn input)
